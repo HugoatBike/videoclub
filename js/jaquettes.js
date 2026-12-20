@@ -203,6 +203,20 @@ const Jaquettes = (() => {
     }
   };
 
+  // Tranche de la boîte : sigle VHS en haut, titre couché
+  const tranche = (g, w, h, item) => {
+    const bg = item.teintes[0], ink = readable(bg);
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f3eee0'; g.fillRect(w * 0.12, w * 0.2, w * 0.76, w * 0.46);
+    g.fillStyle = '#17171a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `900 ${w * 0.34}px Archivo, Arial Black, sans-serif`;
+    g.fillText('VHS', w / 2, w * 0.45, w * 0.68);
+    g.save(); g.translate(w / 2, w); g.rotate(Math.PI / 2);
+    g.fillStyle = ink; g.textAlign = 'left'; g.font = `800 ${w * 0.5}px Archivo, Arial, sans-serif`;
+    g.fillText(item.titre.toUpperCase(), 0, 0, h - w * 1.3);
+    g.restore();
+  };
+
   const dos = (g, w, h, item) => {
     const m = w * 0.08;
     g.fillStyle = '#fbf4e4'; g.fillRect(0, 0, w, h);
@@ -250,5 +264,5 @@ const Jaquettes = (() => {
     g.fillStyle = '#17171a'; g.textBaseline = 'middle'; g.fillText(tag, w - m - tw + m / 2, by + bh * 0.52);
   };
 
-  return { face, dos, heuresTexte };
+  return { face, dos, tranche, heuresTexte };
 })();

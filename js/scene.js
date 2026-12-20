@@ -42,24 +42,27 @@
   const MUR = '#17594f', MEUBLE = '#f3ead6', JAUNE = '#ffc61a', NOIR = '#17171a', NEON = '#ff4a3d';
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.LinearToneMapping;
+  renderer.toneMappingExposure = 1.0;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0f2e2b');
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.22;
+  scene.environment = Matieres.reflections(renderer);
+  scene.environmentIntensity = 0.62;
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 120);
-  scene.add(camera, new THREE.HemisphereLight('#fff8ea', '#b9a58a', 1.5));
-  const sun = new THREE.DirectionalLight('#fff6e4', 1.7);
+  scene.add(camera, new THREE.HemisphereLight('#fff3e2', '#5a5050', 1.0));
+  const sun = new THREE.DirectionalLight('#fff0d9', 2.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 50 });
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = 4;
+  sun.shadow.radius = 6;
   scene.add(sun, sun.target);
 
   const mat = (color, roughness = 0.6, extra) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
   const mesh = (geo, m, x, y, z, parent = scene) => {
     const o = new THREE.Mesh(geo, m);
     o.position.set(x, y, z); o.castShadow = o.receiveShadow = true;
+    if (m.userData.tile) Matieres.fitUV(geo, m.userData.tile, x, y, z);
     parent.add(o);
     return o;
   };
@@ -75,22 +78,29 @@
     t.paint();
     return t;
   };
-  const sign = (text, w, h, bg = JAUNE, ink = NOIR, k = 0.62) => {
+  const sign = (text, w, h, bg = JAUNE, ink = NOIR, k = 0.62, lit = 0) => {
     const t = texture(Math.round((w / h) * 128), 128, (g, W, H) => {
       g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      if (lit) { // deux tubes derrière le plastique, plus sombre vers les bords
+        const s = g.createLinearGradient(0, 0, 0, H);
+        [[0, 0.34], [0.28, 0], [0.5, 0.1], [0.72, 0], [1, 0.38]].forEach(([p, a]) => s.addColorStop(p, `rgba(120,50,0,${a})`));
+        g.fillStyle = s; g.fillRect(0, 0, W, H);
+        for (const [a, b] of [[0, H], [W, W - H]]) { const e = g.createLinearGradient(a, 0, b, 0); e.addColorStop(0, 'rgba(110,45,0,.45)'); e.addColorStop(1, 'rgba(110,45,0,0)'); g.fillStyle = e; g.fillRect(Math.min(a, b), 0, H, H); }
+      }
       g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.font = `900 ${H * k}px Archivo, Arial Black, sans-serif`;
       g.fillText(text, W / 2, H * 0.54, W * 0.9);
     });
     redraws.push(t);
-    return mat('#ffffff', 0.5, { map: t });
+    return mat('#ffffff', lit ? 0.28 : 0.5, { map: t, ...(lit && { emissive: '#ffffff', emissiveMap: t, emissiveIntensity: lit }) });
   };
 
   /* ---------- Les boîtes ---------- */
   const tapes = [];
   const VW = 1.05, VH = 1.9, VD = 0.27, CW = 1.24, CH = 1.5, CD = 0.26;
-  const plastic = mat('#1b1b1e', 0.35), grey = mat('#b9b5ab', 0.5);
-  const tapeGeo = new THREE.BoxGeometry(VW, VH, VD);
+  const plastic = mat('#141416', 0.42, { roughnessMap: Matieres.smudge }), grey = mat('#8f8b82', 0.62, { bumpMap: Matieres.grit, bumpScale: 0.25 }), recess = mat('#4b4842', 0.7);
+  const spineGeo = new THREE.PlaneGeometry(VD - 0.035, VH - 0.05), rand = Matieres.rng(90);
+  const tapeGeo = new THREE.RoundedBoxGeometry(VW, VH, VD, 3, 0.022);
   const coverGeo = new THREE.PlaneGeometry(VW - 0.03, VH - 0.03);
   const cartGeo = (() => {
     const s = new THREE.Shape(), w = CW / 2, h = CH / 2;
@@ -109,10 +119,18 @@
     const tall = item.jeu && AFFICHES[item.titre];
     const t = texture(...(tall ? [300, 450] : item.jeu ? [320, 320] : [256, 464]), (c, W, H) => Jaquettes.face(c, W, H, item));
     redraws.push(t);
-    const cover = flat(tall ? tallGeo : item.jeu ? labelGeo : coverGeo, mat('#ffffff', 0.42, { map: t }), 0, tall ? 0.02 : item.jeu ? 0.1 : 0, d / 2 + 0.002, g);
-    g.position.set(x, base + (h * size) / 2, z);
+    const cover = flat(tall ? tallGeo : item.jeu ? labelGeo : coverGeo, mat('#ffffff', 0.46, { map: t, roughnessMap: Matieres.smudge, bumpMap: Matieres.creases, bumpScale: item.jeu ? 0.4 : 1.6 }), 0, tall ? 0.02 : item.jeu ? 0.1 : 0, d / 2 + 0.002, g);
+    if (item.jeu) flat(new THREE.PlaneGeometry(tall ? 0.95 : 1.05, tall ? 1.4 : 1.05), recess, 0, tall ? 0.02 : 0.1, d / 2 + 0.001, g);
+    else { // la tranche, des deux côtés
+      const st = texture(64, 464, (c, W, H) => Jaquettes.tranche(c, W, H, item));
+      redraws.push(st);
+      const sm = mat('#ffffff', 0.46, { map: st, roughnessMap: Matieres.smudge });
+      for (const k of [-1, 1]) flat(spineGeo, sm, k * (VW / 2 + 0.002), 0, 0, g).rotation.y = (k * Math.PI) / 2;
+    }
+    g.position.set(x + (size > 1 ? 0 : (rand() - 0.5) * 0.07), base + (h * size) / 2, z + (size > 1 ? 0 : (rand() - 0.5) * 0.08));
     g.scale.setScalar(size);
-    g.rotation.x = -0.06;
+    // Personne ne range des cassettes au millimètre près
+    g.rotation.set(-0.06, (rand() - 0.5) * (size > 1 ? 0.2 : 0.13), size > 1 ? 0 : (rand() - 0.5) * 0.016);
     scene.add(g);
     const tape = { item, g, cover, tall, size, home: g.position.clone(), homeQ: g.quaternion.clone(), out: 0, h, w: item.jeu ? CW : VW, d };
     g.traverse((o) => { o.userData.tape = tape; });
@@ -120,13 +138,18 @@
   };
 
   /* ---------- Les rayons ---------- */
-  const laminate = mat(MEUBLE, 0.7), back = mat('#d9ccb0', 0.85), edge = mat(JAUNE, 0.5), kick = mat(NOIR, 0.6);
+  const laminate = Matieres.wood('#bf9a6c', '#80603f'), back = Matieres.slats(), edge = mat('#d9a21a', 0.3), kick = mat('#121214', 0.45, { roughnessMap: Matieres.smudge });
   const ROWS = 3, ROW_H = 2.2, BASE = 1.15, DEPTH = 0.75, TOP = BASE + ROWS * ROW_H;
   const rentedGeo = new THREE.PlaneGeometry(0.8, 0.3);
   const rented = sign('LOUÉ', 0.8, 0.3, '#fbf4e4', '#c4281c');
   const bay = (nom, items, x0, pitch) => {
     const cols = Math.ceil(items.length / ROWS), w = cols * pitch + 0.2, cx = x0 + w / 2;
-    block(w, TOP, 0.08, back, cx, TOP / 2, 0.04);
+    block(w, TOP, 0.06, laminate, cx, TOP / 2, 0.03);
+    for (let r = 0; r < ROWS; r++) {
+      const p = new THREE.PlaneGeometry(w - 0.1, ROW_H - 0.08), uv = p.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (w / 2.6));
+      flat(p, back, cx, BASE + (r + 0.5) * ROW_H - 0.04, 0.066);
+    }
     block(w, BASE - 0.1, DEPTH, laminate, cx, BASE / 2 + 0.05, DEPTH / 2);
     block(w, 0.12, DEPTH + 0.02, kick, cx, 0.06, DEPTH / 2);
     for (let r = 0; r <= ROWS; r++) {
@@ -135,7 +158,7 @@
     }
     for (const x of [x0, x0 + w]) block(0.1, TOP + 0.02, DEPTH + 0.04, laminate, x, TOP / 2, DEPTH / 2 + 0.02);
     block(w, 0.75, 0.16, kick, cx, TOP + 0.42, DEPTH - 0.1);
-    flat(new THREE.PlaneGeometry(w - 0.1, 0.65), sign(nom.toUpperCase(), w - 0.1, 0.65), cx, TOP + 0.42, DEPTH - 0.015);
+    flat(new THREE.PlaneGeometry(w - 0.1, 0.65), sign(nom.toUpperCase(), w - 0.1, 0.65, JAUNE, NOIR, 0.62, 0.42), cx, TOP + 0.42, DEPTH - 0.015);
     for (let i = 0; i < cols * ROWS; i++) {
       // Les premiers de la liste vont sur l'étagère du haut
       const col = i % cols, row = ROWS - 1 - Math.floor(i / cols), x = x0 + 0.1 + (col + 0.5) * pitch, y = BASE + row * ROW_H;
@@ -149,13 +172,35 @@
   for (const b of groups) { Object.assign(b, bay(b.nom, b.items, x, 1.27)); x = b.x1; }
   const films = { x0: 0, x1: x };
 
+  // Lettres peintes directement sur le comptoir
+  const paint = (text, w, h) => {
+    const t = texture(Math.round((w / h) * 160), 160, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = '#f6ead0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${H * 0.8}px Archivo, Arial Black, sans-serif`; g.fillText(text, W / 2, H * 0.54, W * 0.96); });
+    redraws.push(t);
+    return mat('#ffffff', 0.5, { map: t, transparent: true, depthWrite: false });
+  };
+
   // Le comptoir de Hugo
   const counter = { cx: x + 4.6 };
-  block(6, 2.5, 1.5, mat('#c4281c', 0.5), counter.cx, 1.25, 1);
+  block(6, 2.5, 1.5, Matieres.laminate('#b3241a'), counter.cx, 1.25, 1);
+  const steel = mat('#c9ccd0', 0.24, { metalness: 1 });
+  block(6.32, 0.05, 1.82, steel, counter.cx, 2.49, 1);
+  block(6.04, 0.22, 1.54, mat('#121214', 0.5), counter.cx, 0.11, 1);
+  block(6.02, 0.04, 1.52, steel, counter.cx, 0.25, 1);
   block(6.3, 0.16, 1.8, laminate, counter.cx, 2.58, 1);
-  flat(new THREE.PlaneGeometry(4.6, 0.8), sign('FAIT MAISON', 4.6, 0.8, '#c4281c', '#fbf4e4', 0.8), counter.cx, 1.35, 1.752);
-  addTape(MAISON[0], counter.cx - 1.35, 2.66, 1.15, 1.7);
+  flat(new THREE.PlaneGeometry(4.6, 0.8), paint('FAIT MAISON', 4.6, 0.8), counter.cx, 1.35, 1.752);
+  addTape(MAISON[0], counter.cx - 1.05, 2.66, 1.15, 1.7);
   addTape(MAISON[1], counter.cx + 1.3, 2.66, 1.15, 1.6);
+
+  // Une pile de retours et la sonnette
+  ['#7c2a22', '#20303c', '#c9b98a', '#26262b'].forEach((c, i) => {
+    const o = mesh(new THREE.RoundedBoxGeometry(1.05, 0.2, 0.6, 3, 0.02), mat(c, 0.42, { roughnessMap: Matieres.smudge }), counter.cx - 2.5 + (rand() - 0.5) * 0.1, 2.76 + i * 0.2, 1.0);
+    o.rotation.y = (rand() - 0.5) * 0.3;
+    flat(new THREE.PlaneGeometry(0.62, 0.11), mat('#efe7d2', 0.8), 0, 0, 0.301, o);
+  });
+  const brass = mat('#e0c070', 0.16, { metalness: 1 });
+  mesh(new THREE.CylinderGeometry(0.27, 0.29, 0.07, 40), mat('#151517', 0.4), counter.cx + 2.72, 2.695, 1.45);
+  mesh(new THREE.SphereGeometry(0.23, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), brass, counter.cx + 2.72, 2.74, 1.45);
+  mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 16), brass, counter.cx + 2.72, 3, 1.45);
 
   const games = { x0: counter.cx + 4.6 };
   x = games.x0;
@@ -164,28 +209,31 @@
 
   /* ---------- Le magasin ---------- */
   const L = -24, R = games.x1 + 24, WALL_H = 13.6, ROOM = 46, CX = (L + R) / 2;
-  mesh(new THREE.PlaneGeometry(R - L, WALL_H), mat(MUR, 0.9), CX, WALL_H / 2, 0);
-  block(R - L, 0.35, 0.08, edge, CX, 9.05, 0.04);
-  const carpet = texture(512, 512, (g, W) => { // moquette à confettis
-    g.fillStyle = '#232a5c'; g.fillRect(0, 0, W, W);
-    g.lineWidth = 9; g.lineCap = 'round';
-    const cs = ['#ff5a4a', '#ffc61a', '#35b6a6', '#f2ecdd'];
-    for (let i = 0; i < 44; i++) {
-      g.strokeStyle = g.fillStyle = cs[i % 4];
-      g.save(); g.translate(24 + ((i * 197) % 464), 24 + ((i * 331) % 464)); g.rotate(i * 1.7); g.beginPath();
-      if (i % 3 === 0) { g.moveTo(-18, 0); g.quadraticCurveTo(-9, -16, 0, 0); g.quadraticCurveTo(9, 16, 18, 0); g.stroke(); }
-      else if (i % 3 === 1) { g.moveTo(0, -10); g.lineTo(10, 8); g.lineTo(-10, 8); g.closePath(); g.fill(); }
-      else { g.arc(0, 0, 6, 0, 7); g.fill(); }
-      g.restore();
-    }
+  mesh(new THREE.PlaneGeometry(R - L, WALL_H), Matieres.plaster(MUR), CX, WALL_H / 2, 0);
+  block(R - L, 0.35, 0.08, Matieres.laminate('#d79f1c'), CX, 9.05, 0.04);
+  block(R - L, 0.5, 0.07, kick, CX, 0.25, 0.035);
+  // Pénombre le long du plafond et du sol
+  const dusk = texture(4, 256, (g, W, H) => {
+    g.clearRect(0, 0, W, H);
+    const s = g.createLinearGradient(0, 0, 0, H);
+    [[0, 0.62], [0.16, 0.16], [0.4, 0], [0.72, 0.04], [1, 0.5]].forEach(([p, a]) => s.addColorStop(p, `rgba(6,10,9,${a})`));
+    g.fillStyle = s; g.fillRect(0, 0, W, H);
   });
-  carpet.wrapS = carpet.wrapT = THREE.RepeatWrapping;
-  carpet.repeat.set((R - L) / 4, ROOM / 4);
-  mesh(new THREE.PlaneGeometry(R - L, ROOM), mat('#ffffff', 0.95, { map: carpet }), CX, 0, ROOM / 2).rotation.x = -Math.PI / 2;
-  flat(new THREE.PlaneGeometry(R - L, ROOM), mat('#e6dfcd', 0.95), CX, WALL_H, ROOM / 2).rotation.x = Math.PI / 2;
-  const tube = new THREE.PlaneGeometry(3.4, 0.9), tubeMat = new THREE.MeshBasicMaterial({ color: '#fffdf2' });
+  flat(new THREE.PlaneGeometry(R - L, WALL_H), new THREE.MeshBasicMaterial({ map: dusk, transparent: true, depthWrite: false }), CX, WALL_H / 2, 0.02);
+  mesh(new THREE.PlaneGeometry(R - L, ROOM), Matieres.carpet(), CX, 0, ROOM / 2).rotation.x = -Math.PI / 2;
+  flat(new THREE.PlaneGeometry(R - L, ROOM), Matieres.ceiling(), CX, WALL_H, ROOM / 2).rotation.x = Math.PI / 2;
+  // Luminaires : deux tubes derrière un diffuseur, dans un cadre en métal
+  const diffuser = texture(256, 64, (g, W, H) => {
+    g.fillStyle = '#b9ab8c'; g.fillRect(0, 0, W, H);
+    for (const y of [0.3, 0.7]) { const s = g.createLinearGradient(0, H * (y - 0.24), 0, H * (y + 0.24)); s.addColorStop(0, 'rgba(255,248,228,0)'); s.addColorStop(0.5, '#fffaf0'); s.addColorStop(1, 'rgba(255,248,228,0)'); g.fillStyle = s; g.fillRect(6, H * (y - 0.24), W - 12, H * 0.48); }
+    g.strokeStyle = 'rgba(90,80,60,.16)'; g.lineWidth = 1;
+    for (let i = 0; i < W; i += 6) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, H); g.stroke(); }
+  });
+  const tube = new THREE.PlaneGeometry(4.1, 1.95), tubeMat = new THREE.MeshBasicMaterial({ map: diffuser, color: new THREE.Color(1.9, 1.8, 1.6) });
+  const rim = new THREE.BoxGeometry(4.34, 0.1, 2.17), rimMat = mat('#b9b6ae', 0.4, { metalness: 0.6 });
   for (let px = L + 6; px < R; px += 6.5) for (let pz = 3; pz < ROOM; pz += 5) {
-    const o = new THREE.Mesh(tube, tubeMat); o.position.set(px, WALL_H - 0.02, pz); o.rotation.x = Math.PI / 2; scene.add(o);
+    const o = new THREE.Mesh(tube, tubeMat); o.position.set(px, WALL_H - 0.09, pz); o.rotation.x = Math.PI / 2;
+    const f = new THREE.Mesh(rim, rimMat); f.position.set(px, WALL_H - 0.03, pz); scene.add(o, f);
   }
 
   /* ---------- L'enseigne au néon ---------- */
@@ -201,7 +249,7 @@
       [P((p) => { p.absarc(0, h - r, r, 0.35, PI, false); p.lineTo(-w, -h + r); p.absarc(0, -h + r, r, PI, PI * 2, false); p.lineTo(w, -0.05); p.lineTo(0.1, -0.05); })],
       [P((p) => { p.absarc(0, h - r, r, 0, PI, false); p.lineTo(-w, -h + r); p.absarc(0, -h + r, r, PI, PI * 2, false); p.lineTo(w, h - r); })],
     ];
-    const bracket = mat('#2a2a2e', 0.5), white = new THREE.MeshBasicMaterial({ color: '#ffe9dc' });
+    const bracket = mat('#1b1b1e', 0.4), white = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.1, 1.7) });
     strokes.forEach((paths, i) => {
       const ox = (i - 1.5) * GAP, m = new THREE.MeshBasicMaterial({ color: NEON });
       paths.forEach((p) => {
@@ -214,6 +262,10 @@
       });
       for (const y of [-0.3, 0.3]) block(0.08, 0.08, 0.35, bracket, ox - w, y, -0.18, neon);
     });
+    // Câble et transformateur
+    const wire = new THREE.CatmullRomCurve3([[3.9, -1.1], [4.5, -1.35], [4.9, -0.7], [5.3, 0.4], [5.3, 2.4]].map(([a, b]) => new THREE.Vector3(a, b, -0.26)));
+    mesh(new THREE.TubeGeometry(wire, 50, 0.03, 8), bracket, 0, 0, 0, neon);
+    block(0.85, 0.5, 0.24, bracket, 5.3, 0.35, -0.2, neon);
     // Halo sur le mur
     const halo = texture(1024, 512, (g, W, H) => {
       g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
@@ -229,7 +281,7 @@
     neon.halo = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), new THREE.MeshBasicMaterial({ map: halo, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
     neon.halo.position.z = -0.25;
     neon.light = new THREE.PointLight(NEON, 0, 14, 1.4);
-    neon.light.position.set(0, -0.4, 1.8);
+    neon.light.position.set(0, 0.2, 1.7);
     neon.add(neon.halo, neon.light);
   }
 
@@ -237,8 +289,16 @@
   const tv = new THREE.Group();
   tv.position.set(-2.3, 0, 1.2); tv.rotation.y = 0.22;
   scene.add(tv);
-  block(2.3, 2.9, 1.4, mat('#3a3a42', 0.6), 0, 1.45, 0, tv);
-  mesh(new THREE.RoundedBoxGeometry(2.6, 2.1, 1.5, 4, 0.12), mat('#222226', 0.45), 0, 3.95, 0, tv);
+  block(2.5, 2.9, 1.4, Matieres.wood('#6d452a', '#38200f', 0.45), 0, 1.45, 0, tv);
+  block(2.2, 0.72, 0.02, mat('#0b0908', 0.9), 0, 2.3, 0.701, tv);
+  block(1.9, 0.42, 0.1, mat('#1a1a1d', 0.35), 0, 2.17, 0.74, tv); // magnétoscope
+  block(0.95, 0.13, 0.02, mat('#060607', 0.2), -0.3, 2.22, 0.795, tv);
+  const clock = texture(128, 48, (g, W, H) => { g.fillStyle = '#04100b'; g.fillRect(0, 0, W, H); g.fillStyle = '#4dffb0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 36px Consolas, monospace'; g.fillText('12:00', W / 2, H / 2 + 2); });
+  flat(new THREE.PlaneGeometry(0.4, 0.15), new THREE.MeshBasicMaterial({ map: clock }), 0.62, 2.2, 0.796, tv);
+  mesh(new THREE.RoundedBoxGeometry(2.6, 2.1, 1.5, 4, 0.12), mat('#1c1b1c', 0.55, { bumpMap: Matieres.grit, bumpScale: 0.8 }), 0, 3.95, 0, tv);
+  mesh(new THREE.RoundedBoxGeometry(2.3, 1.72, 0.1, 4, 0.05), mat('#0a0a0b', 0.25), 0, 4.0, 0.74, tv);
+  for (let i = 0; i < 3; i++) { const b = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 20), mat('#5c5a56', 0.4), 0.7 + i * 0.16, 3.02, 0.77, tv); b.rotation.x = Math.PI / 2; }
+  const led = new THREE.Mesh(new THREE.CircleGeometry(0.025, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.3, 0.2) })); led.position.set(-1.05, 3.02, 0.762); tv.add(led);
   let channel = 0;
   const screen = texture(320, 240, () => {});
   const sctx = screen.image.getContext('2d');
@@ -254,10 +314,44 @@
       g.fillText('LECTURE', 18, 34); g.fillText(`00:${two(time / 60)}:${two(time)}`, 18, 222);
     } else if (c === 1) ['#eee', '#f2d21f', '#38c8d8', '#3abf4a', '#d84ac0', '#d8352a', '#2a48d8'].forEach((k, i) => { g.fillStyle = k; g.fillRect((i * W) / 7, 0, W / 7 + 1, H); });
     else for (let y = 0; y < H; y += 6) for (let i = 0; i < W; i += 6) { const v = (Math.random() * 190) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i, y, 6, 6); }
+    // Balayage et coins sombres du tube cathodique
+    g.fillStyle = 'rgba(0,0,0,.24)';
+    for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
+    const roll = (time * 55) % (H + 80) - 80;
+    g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, roll, W, 46);
+    const v = g.createRadialGradient(W / 2, H / 2, H * 0.36, W / 2, H / 2, W * 0.62);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.72)');
+    g.fillStyle = v; g.fillRect(0, 0, W, H);
     screen.needsUpdate = true;
   };
-  flat(new THREE.PlaneGeometry(2.1, 1.6), new THREE.MeshBasicMaterial({ map: screen }), 0, 3.95, 0.755, tv);
+  const bulge = new THREE.PlaneGeometry(2.02, 1.5, 24, 18);
+  for (let i = 0, p = bulge.attributes.position; i < p.count; i++) p.setZ(i, -0.06 * (p.getX(i) ** 2 + p.getY(i) ** 2));
+  bulge.computeVertexNormals();
+  flat(bulge, new THREE.MeshBasicMaterial({ map: screen, color: new THREE.Color(1.35, 1.35, 1.45) }), 0, 4.0, 0.875, tv);
+  flat(bulge, mat('#000000', 0.06, { transparent: true, opacity: 0.16, depthWrite: false }), 0, 4.0, 0.88, tv).receiveShadow = false;
+  const tvGlow = new THREE.PointLight('#6f86ff', 9, 7, 1.6);
+  tvGlow.position.set(0, 3.9, 1.8); tv.add(tvGlow);
+
+  /* ---------- Affiches encadrées ---------- */
+  const frames = [];
+  const hang = (titre, x) => {
+    block(2.62, 3.82, 0.1, mat('#151517', 0.3, { metalness: 0.4 }), x, 5.35, 0.06);
+    const m = mat('#d8d0c0', 0.4, { roughnessMap: Matieres.smudge });
+    flat(new THREE.PlaneGeometry(2.4, 3.6), m, x, 5.35, 0.112);
+    frames.push([titre, m]);
+  };
+  [['Pulp Fiction', -6.1], ['Alien', -9.4], ['Psychose', -12.7], ['The Dark Knight', games.x1 + 2.5], ['Seven', games.x1 + 5.8], ['Fight Club', games.x1 + 9.1]].forEach(([t, x]) => hang(t, x));
   tv.traverse((o) => { o.userData.tv = true; });
+
+  /* ---------- Halo autour des lumières, sur les machines qui suivent ---------- */
+  let composer = null, slow = 0, quality = 2;
+  if (innerWidth > 900 && renderer.capabilities.isWebGL2) {
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    composer = new THREE.EffectComposer(renderer, target);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(512, 512), 0.34, 0.75, 1.02));
+    composer.addPass(new THREE.OutputPass());
+  }
 
   /* ---------- Cadrage et promenade ---------- */
   const { clamp, lerp, degToRad } = THREE.MathUtils;
@@ -271,8 +365,10 @@
   const top = (s) => $(s).offsetTop;
   const resize = () => {
     W = root.clientWidth; H = canvas.clientHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const ratio = Math.min(devicePixelRatio, quality);
+    renderer.setPixelRatio(ratio);
     renderer.setSize(W, H, false);
+    if (composer) { composer.setPixelRatio(ratio); composer.setSize(W, H); }
     camera.aspect = W / H; camera.updateProjectionMatrix();
     const panel = (s) => $(s + ' .panel').offsetHeight + 28;
     const wide = W / H > 1.1;
@@ -406,13 +502,14 @@
     camera.rotation.set(look.y * 0.012, -look.x * 0.025, 0);
     camera.updateMatrixWorld();
     const cx = camera.position.x;
-    sun.position.set(cx - 5, 17, 19); sun.target.position.set(cx, 4, 0);
+    sun.position.set(cx - 3.5, 19, 15); sun.target.position.set(cx, 3.5, 0);
 
     // Le néon s'allume lettre par lettre
+    const hum = still ? 1 : 1 + Math.sin(now * 0.021) * 0.02 + Math.sin(now * 0.0017) * 0.03; // léger grésillement
     const lit = still ? 9 : (now - start) / 260 - 1;
-    tubes.forEach(({ i, o, core }) => { const on = lit > i; o.material.color.set(on ? NEON : '#5b2a2a'); core.visible = on; });
-    neon.halo.material.opacity = clamp(lit / 4, 0, 1) * 0.85;
-    neon.light.intensity = clamp(lit / 4, 0, 1) * 45;
+    tubes.forEach(({ i, o, core }) => { const on = lit > i; o.material.color.set(on ? NEON : '#3c2020').multiplyScalar(on ? 2.1 * hum : 1); core.visible = on; });
+    neon.halo.material.opacity = clamp(lit / 4, 0, 1) * 0.5 * hum;
+    neon.light.intensity = clamp(lit / 4, 0, 1) * 26 * hum;
 
     if (now - tvAt > 120 && (!still || !tvAt) && cx < 24) { tvAt = now; drawTv(now / 1000); }
 
@@ -453,7 +550,14 @@
       bays.forEach((b) => b.btn.toggleAttribute('data-ici', seen >= b.x0 && seen < b.x1));
     });
 
-    renderer.render(scene, camera);
+    if (composer) composer.render(); else renderer.render(scene, camera);
+    // Si l'image saccade, on allège : moins de pixels, puis plus de halo
+    slow = dt > 0.034 ? slow + 1 : Math.max(0, slow - 2);
+    if (slow > 45 && (quality > 1 || composer)) {
+      slow = 0;
+      if (quality > 1 && devicePixelRatio > 1) quality = 1; else { quality = 1; composer = null; }
+      resize();
+    }
     root.dataset.mouvement = motion > 0.02 || lit < 5 ? 'oui' : 'non';
   };
 
@@ -464,6 +568,12 @@
     img.src = AFFICHES[f.titre];
     return img.decode().then(() => { f.image = img; }).catch(() => {});
   });
-  Promise.all([document.fonts.load('900 60px Archivo').catch(() => {}), ...posters]).then(() => { redraws.forEach((t) => t.paint()); resize(); root.dataset.affiches = [...FILMS, ...JEUX].filter((f) => f.image).length; });
+  Promise.all([document.fonts.load('900 60px Archivo').catch(() => {}), ...posters]).then(() => { redraws.forEach((t) => t.paint());
+    frames.forEach(([titre, m]) => {
+      const f = FILMS.find((i) => i.titre === titre);
+      if (!f || !f.image) return;
+      m.map = texture(420, 630, (g, w, h) => { g.imageSmoothingQuality = 'high'; g.drawImage(f.image, 0, 0, w, h); });
+      m.color.set('#ffffff'); m.needsUpdate = true;
+    }); resize(); root.dataset.affiches = [...FILMS, ...JEUX].filter((f) => f.image).length; });
   renderer.setAnimationLoop(frame);
 })();
