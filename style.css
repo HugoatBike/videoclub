@@ -70,7 +70,7 @@ h2 { font-size: clamp(1.6rem, 1.3rem + 1.4vw, 2.5rem); font-weight: 900; font-st
 h2 + p { margin-top: 8px; }
 #accueil .panel p { font-size: 1.2em; font-weight: 600; line-height: 1.3; max-width: 34ch; text-wrap: balance; }
 
-.bouton, #visionneuse > *, .rayons button {
+.bouton, #visionneuse > *, .rayons button, .reglages button {
   border: 0;
   border-radius: 3px;
   background: var(--noir);
@@ -90,6 +90,15 @@ h2 + p { margin-top: 8px; }
 .liens a { text-underline-offset: 4px; text-decoration-thickness: 2px; }
 .liens a:hover { color: var(--rouge); }
 
+/* Lumière et son */
+.reglages { position: fixed; top: 7px; right: calc(var(--marge) + 90px); z-index: 4; display: flex; gap: 6px; }
+.reglages button { height: 38px; padding: 0 13px; font-size: 0.9em; white-space: nowrap; box-shadow: inset 0 0 0 1px rgb(251 244 228 / 0.45); }
+@media (hover: hover) { .reglages button:hover { background: var(--rouge); } }
+
+/* La bande-annonce, posée sur l'écran de la télé */
+#ecran { position: fixed; z-index: 2; background: #000; border-radius: 3% / 4%; overflow: hidden; }
+#ecran iframe { display: block; width: 100%; height: 100%; border: 0; }
+
 /* Commandes quand une boîte est en main */
 #visionneuse {
   position: fixed;
@@ -102,7 +111,7 @@ h2 + p { margin-top: 8px; }
   padding: 12px var(--marge) 16px;
 }
 #visionneuse > * { padding: 12px 20px; background: var(--creme); color: var(--noir); }
-#visionneuse > *:hover, #visionneuse #lien { background: var(--jaune); }
+#visionneuse > *:hover, #visionneuse #lien, #visionneuse #bande { background: var(--jaune); }
 .gl:has(#visionneuse:not([hidden])) .panel { visibility: hidden; }
 
 /* Avec la 3D, le titre et les listes restent là pour le clavier et les lecteurs d'écran */
@@ -125,9 +134,12 @@ html:not(.gl) .panel { position: static; margin: 0 0 20px; color: var(--noir); }
 html:not(.gl) .liste { display: flex; flex-direction: column; padding-left: 1.2em; }
 html:not(.gl) .liste button { border: 0; padding: 4px 0; background: none; text-align: left; }
 
+@media (max-width: 899px) { .reglages { top: 59px; right: var(--marge); } }
 @media (max-width: 600px) {
   .nav { gap: 16px; font-size: 0.94rem; }
   .panel { padding: 12px 14px 14px; border-top-width: 8px; }
+  .gl:has(#visionneuse:not([hidden])) .reglages { visibility: hidden; }
+  #visionneuse > * { padding: 12px 14px; }
   .rayons { gap: 5px; }
   .rayons button { padding: 7px 9px; font-size: 0.84em; }
 }

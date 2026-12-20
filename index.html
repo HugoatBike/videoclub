@@ -19,6 +19,11 @@
   <a href="https://github.com/HugoatBike">GitHub</a>
 </header>
 
+<div class="reglages" hidden>
+  <button type="button" id="lumiere">Éteindre la lumière</button>
+  <button type="button" id="son">Mettre le son</button>
+</div>
+
 <main>
   <section id="accueil">
     <h1>Hugo</h1>
@@ -58,9 +63,12 @@
 
 <div id="visionneuse" hidden>
   <button type="button" id="retourner">Retourner</button>
+  <a id="bande" target="_blank" rel="noopener" hidden>Bande-annonce</a>
+  <a id="youtube" target="_blank" rel="noopener" hidden>Voir sur YouTube</a>
   <a id="lien" hidden>Voir sur GitHub</a>
   <button type="button" id="ranger">Remettre en rayon</button>
 </div>
+<div id="ecran" hidden></div>
 <p id="annonce" class="invisible" aria-live="polite"></p>
 
 <script src="js/three.js"></script>
@@ -68,6 +76,8 @@
 <script src="js/affiches.js"></script>
 <script src="js/jaquettes.js"></script>
 <script src="js/matieres.js"></script>
+<script src="js/bandes.js"></script>
+<script src="js/son.js"></script>
 <script src="js/scene.js"></script>
 </body>
 </html>

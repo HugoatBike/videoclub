@@ -49,7 +49,8 @@
   scene.environment = Matieres.reflections(renderer);
   scene.environmentIntensity = 0.62;
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 120);
-  scene.add(camera, new THREE.HemisphereLight('#fff3e2', '#5a5050', 1.0));
+  const hemi = new THREE.HemisphereLight('#fff3e2', '#5a5050', 1.0);
+  scene.add(camera, hemi);
   const sun = new THREE.DirectionalLight('#fff0d9', 2.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -57,6 +58,44 @@
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 6;
   scene.add(sun, sun.target);
+
+  /* La nuit : les plafonniers éteints, il reste les enseignes, la télé, le néon,
+     et la lumière de la rue qui traverse la vitrine mouillée. */
+  const glow = new THREE.PointLight('#ffb45e', 0, 26, 1); // les enseignes
+  const lamp = new THREE.PointLight('#fff1dd', 0, 0, 0); // éclaire la boîte qu'on tient
+  lamp.position.set(0.6, 0.8, 0.2); camera.add(lamp);
+  const PANE = 5.2, street = new THREE.SpotLight('#9fb9e6', 0, 0, 0.74, 0.5, 0); // PANE : largeur d'une vitre
+  scene.add(glow, street, street.target);
+  const drops = Array.from({ length: 170 }, (_, i) => ({ x: (i * 0.6180339) % 1, y: (i * 0.7548776) % 1, s: 0.8 + ((i * 7) % 5) * 0.3, v: i % 4 ? 0 : 0.05 + (i % 7) * 0.02 }));
+  const wet = document.createElement('canvas');
+  wet.width = 1024; wet.height = 512;
+  const wetCtx = wet.getContext('2d'), wetMap = new THREE.CanvasTexture(wet);
+  wetMap.colorSpace = THREE.SRGBColorSpace;
+  // Largeur couverte par le faisceau au niveau du mur, pour que le motif retombe sur lui-même
+  const STREET_Z = 30, SPAN = 2 * Math.tan(0.74) * Math.hypot(STREET_Z, 7);
+  const drawRain = (time) => {
+    const g = wetCtx, W = wet.width, H = wet.height, p = (PANE / SPAN) * W;
+    g.fillStyle = '#05070c'; g.fillRect(0, 0, W, H);
+    for (let k = -6; k <= 6; k++) {
+      const x = W / 2 + (k - 0.5) * p + 5, w = p - 10;
+      const s = g.createLinearGradient(0, H * 0.3, 0, H * 0.68);
+      s.addColorStop(0, '#5d6f8f'); s.addColorStop(0.55, '#93a3bd'); s.addColorStop(1, '#c99a62');
+      g.fillStyle = s; g.fillRect(x, H * 0.3, w, H * 0.38);
+      g.save(); g.beginPath(); g.rect(x, H * 0.3, w, H * 0.38); g.clip();
+      for (const d of drops) {
+        const y = H * (0.28 + 0.42 * ((d.y + time * d.v) % 1)), X = x + d.x * w;
+        g.fillStyle = 'rgba(8,12,22,.3)';
+        if (d.v) g.fillRect(X - 0.5, y - 16, 1, 16);
+        g.beginPath(); g.ellipse(X, y, d.s, d.s * 1.3, 0, 0, 7); g.fill();
+        g.fillStyle = 'rgba(240,246,255,.75)'; g.fillRect(X - 0.6, y + d.s * 0.5, 1.4, 1.4);
+      }
+      g.restore();
+    }
+    wetMap.needsUpdate = true;
+  };
+  drawRain(0);
+  street.map = wetMap;
+  street.shadow.mapSize.set(512, 512);
 
   const mat = (color, roughness = 0.6, extra) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
   const mesh = (geo, m, x, y, z, parent = scene) => {
@@ -68,7 +107,7 @@
   };
   const flat = (...a) => { const o = mesh(...a); o.castShadow = false; return o; };
   const block = (w, h, d, m, x, y, z, parent) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, parent);
-  const redraws = [];
+  const redraws = [], signs = [];
   const texture = (w, h, draw) => {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
@@ -92,7 +131,9 @@
       g.fillText(text, W / 2, H * 0.54, W * 0.9);
     });
     redraws.push(t);
-    return mat('#ffffff', lit ? 0.28 : 0.5, { map: t, ...(lit && { emissive: '#ffffff', emissiveMap: t, emissiveIntensity: lit }) });
+    const m = mat('#ffffff', lit ? 0.28 : 0.5, { map: t, ...(lit && { emissive: '#ffffff', emissiveMap: t, emissiveIntensity: lit }) });
+    if (lit) signs.push(m);
+    return m;
   };
 
   /* ---------- Les boîtes ---------- */
@@ -199,8 +240,18 @@
   });
   const brass = mat('#e0c070', 0.16, { metalness: 1 });
   mesh(new THREE.CylinderGeometry(0.27, 0.29, 0.07, 40), mat('#151517', 0.4), counter.cx + 2.72, 2.695, 1.45);
-  mesh(new THREE.SphereGeometry(0.23, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), brass, counter.cx + 2.72, 2.74, 1.45);
-  mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 16), brass, counter.cx + 2.72, 3, 1.45);
+  const bell = mesh(new THREE.SphereGeometry(0.23, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), brass, counter.cx + 2.72, 2.74, 1.45);
+  const plunger = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 16), brass, counter.cx + 2.72, 3, 1.45);
+  const bellZone = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.6, 0.75), new THREE.MeshBasicMaterial()); // zone à cliquer, plus large
+  bellZone.position.set(counter.cx + 2.72, 2.9, 1.45); bellZone.visible = false; scene.add(bellZone);
+  for (const o of [bell, plunger, bellZone]) o.userData.bell = true;
+
+  // L'interrupteur, sur le mur derrière le comptoir
+  const switchBox = new THREE.Group();
+  switchBox.position.set(counter.cx + 3.15, 4.6, 0.04); scene.add(switchBox);
+  mesh(new THREE.RoundedBoxGeometry(0.46, 0.66, 0.06, 3, 0.025), mat('#e9e2cf', 0.4), 0, 0, 0, switchBox);
+  const rocker = mesh(new THREE.RoundedBoxGeometry(0.22, 0.36, 0.08, 3, 0.02), mat('#f7f2e4', 0.3), 0, 0, 0.04, switchBox);
+  switchBox.traverse((o) => { o.userData.light = true; });
 
   const games = { x0: counter.cx + 4.6 };
   x = games.x0;
@@ -299,13 +350,19 @@
   mesh(new THREE.RoundedBoxGeometry(2.3, 1.72, 0.1, 4, 0.05), mat('#0a0a0b', 0.25), 0, 4.0, 0.74, tv);
   for (let i = 0; i < 3; i++) { const b = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 20), mat('#5c5a56', 0.4), 0.7 + i * 0.16, 3.02, 0.77, tv); b.rotation.x = Math.PI / 2; }
   const led = new THREE.Mesh(new THREE.CircleGeometry(0.025, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.3, 0.2) })); led.position.set(-1.05, 3.02, 0.762); tv.add(led);
-  let channel = 0;
+  let channel = 0, tvMode = null; // tvMode : une bande-annonce est en cours
   const screen = texture(320, 240, () => {});
   const sctx = screen.image.getContext('2d');
   const two = (n) => String(Math.floor(n) % 60).padStart(2, '0');
   const drawTv = (time) => {
     const g = sctx, W = 320, H = 240, c = channel % 3;
-    if (c === 0) {
+    if (tvMode) {
+      g.fillStyle = '#1f35c9'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '800 30px Archivo, Arial, sans-serif';
+      g.fillText(tvMode.stage > 1 ? tvMode.t.item.titre.toUpperCase() : 'INSÉREZ LA CASSETTE', W / 2, 130, 280);
+      g.textAlign = 'left'; g.font = '700 20px Archivo, Arial, sans-serif';
+      g.fillText(tvMode.stage > 1 ? 'LECTURE' : 'ARRÊT', 18, 34);
+    } else if (c === 0) {
       g.fillStyle = '#1f35c9'; g.fillRect(0, 0, W, H);
       g.fillStyle = '#fff'; g.textAlign = 'center';
       g.font = '800 38px Archivo, Arial, sans-serif';
@@ -328,7 +385,7 @@
   for (let i = 0, p = bulge.attributes.position; i < p.count; i++) p.setZ(i, -0.06 * (p.getX(i) ** 2 + p.getY(i) ** 2));
   bulge.computeVertexNormals();
   flat(bulge, new THREE.MeshBasicMaterial({ map: screen, color: new THREE.Color(1.35, 1.35, 1.45) }), 0, 4.0, 0.875, tv);
-  flat(bulge, mat('#000000', 0.06, { transparent: true, opacity: 0.16, depthWrite: false }), 0, 4.0, 0.88, tv).receiveShadow = false;
+  flat(bulge, mat('#000000', 0.3, { transparent: true, opacity: 0.16, depthWrite: false }), 0, 4.0, 0.88, tv).receiveShadow = false;
   const tvGlow = new THREE.PointLight('#6f86ff', 9, 7, 1.6);
   tvGlow.position.set(0, 3.9, 1.8); tv.add(tvGlow);
 
@@ -355,7 +412,8 @@
 
   /* ---------- Cadrage et promenade ---------- */
   const { clamp, lerp, degToRad } = THREE.MathUtils;
-  const TAN = Math.tan(degToRad(35 / 2)), BAR = 60;
+  const TAN = Math.tan(degToRad(35 / 2));
+  let BAR = 60; // place prise en haut : la barre, et sur petit écran les réglages dessous
   let W = 1, H = 1, keys = [];
   // Cadre une zone du mur entre la barre du haut et le panneau du bas
   const frameOn = (cx, cy, w, h, panel) => {
@@ -365,6 +423,7 @@
   const top = (s) => $(s).offsetTop;
   const resize = () => {
     W = root.clientWidth; H = canvas.clientHeight;
+    BAR = W < 900 ? 104 : 60;
     const ratio = Math.min(devicePixelRatio, quality);
     renderer.setPixelRatio(ratio);
     renderer.setSize(W, H, false);
@@ -422,14 +481,21 @@
   camera.add(veil);
   let held = null, side = 1, spin = 0, openedAt = 0, opener = null, hover = null, pointing = false;
   const tapeOf = (item) => tapes.find((t) => t.item === item);
-  const flip = () => { side = side ? 0 : 1; };
+  const flip = () => { side = side ? 0 : 1; Son.jouer('retourner'); };
+  const trailer = $('#bande'), youtube = $('#youtube'), glass = $('#ecran'), turn = $('#retourner'), shelve = $('#ranger');
+  const online = /^https?:$/.test(location.protocol); // YouTube refuse d'être intégré à une page ouverte depuis le disque
   const close = (refocus = true) => {
-    if (!held) return;
+    if (!held && !tvMode) return;
+    if (tvMode) { // éjecter : la cassette ressort et retourne en rayon
+      tvMode.t.g.visible = tvMode.t.away = true;
+      Son.jouer('ejecter');
+      tvMode = null; glass.hidden = true; glass.replaceChildren(); drawTv(performance.now() / 1000);
+    } else Son.jouer('ranger');
     held = null; viewer.hidden = true; $('#annonce').textContent = '';
     if (refocus && opener) opener.focus({ preventScroll: true });
   };
   api.reach = (item) => { // au clavier : on amène la boîte à l'écran
-    if (held) return;
+    if (held || tvMode) return;
     hover = tapeOf(item);
     scrollTo({ top: MAISON.includes(item) ? top('#maison') : scrollFor(hover.home.x, item.jeu ? 4 : 1), behavior: 'auto' });
   };
@@ -450,15 +516,64 @@
     held = t; hover = null; side = 1; spin = 0; openedAt = scrollY;
     opener = document.activeElement === item.bouton ? item.bouton : null;
     viewer.hidden = false;
+    Son.jouer('prendre');
+    turn.hidden = false; youtube.hidden = true; shelve.textContent = 'Remettre en rayon';
+    const id = BANDES[item.titre];
+    trailer.hidden = !id || !!item.jeu;
+    if (id) trailer.href = youtube.href = 'https://www.youtube.com/watch?v=' + id;
     $('#annonce').textContent = describe(item);
     link.hidden = !item.lien;
     if (item.lien) link.href = item.lien;
     if (opener) $('#retourner').focus();
   };
-  $('#retourner').addEventListener('click', flip);
-  $('#ranger').addEventListener('click', () => close());
+  trailer.addEventListener('click', (e) => {
+    if (!online || e.ctrlKey || e.metaKey || e.shiftKey) return; // le lien s'ouvre normalement
+    e.preventDefault();
+    tvMode = { t: held, stage: 0, at: performance.now() };
+    held = null;
+    turn.hidden = trailer.hidden = true; youtube.hidden = false; shelve.textContent = 'Éjecter';
+    shelve.focus({ preventScroll: true });
+    $('#annonce').textContent = 'Bande-annonce de ' + tvMode.t.item.titre;
+    drawTv(performance.now() / 1000);
+  });
+  const roll = () => { // lance la vidéo dans l'écran de la télé
+    const v = document.createElement('iframe');
+    v.src = 'https://www.youtube-nocookie.com/embed/' + BANDES[tvMode.t.item.titre] + '?autoplay=1&playsinline=1&rel=0&hl=fr';
+    v.title = 'Bande-annonce de ' + tvMode.t.item.titre;
+    v.allow = 'autoplay; encrypted-media; fullscreen'; v.allowFullscreen = true;
+    v.referrerPolicy = 'strict-origin-when-cross-origin';
+    glass.replaceChildren(v); glass.hidden = false;
+  };
+
+  /* ---------- Lumière et son ---------- */
+  let night = 0, dark = 0, rung = -1e9, rainAt = 0, soundAt = 0; // night : voulu, dark : en cours
+  const lightBtn = $('#lumiere'), soundBtn = $('#son');
+  $('.reglages').hidden = false;
+  const toggleLight = () => {
+    night = night ? 0 : 1;
+    lightBtn.textContent = night ? 'Allumer la lumière' : 'Éteindre la lumière';
+    rocker.rotation.x = night ? 0.2 : -0.2;
+    Son.jouer('interrupteur');
+  };
+  rocker.rotation.x = -0.2;
+  lightBtn.addEventListener('click', toggleLight);
+  soundBtn.addEventListener('click', () => { soundBtn.textContent = Son.basculer() ? 'Couper le son' : 'Mettre le son'; soundAt = 0; });
+  const DAY_SKY = new THREE.Color('#0f2e2b'), NIGHT_SKY = new THREE.Color('#05080c');
+  const applyLight = () => {
+    const d = dark, day = 1 - d;
+    hemi.intensity = lerp(1.0, 0.1, d);
+    sun.intensity = 2.2 * day;
+    scene.environmentIntensity = lerp(0.62, 0.07, d);
+    scene.background.lerpColors(DAY_SKY, NIGHT_SKY, d);
+    tubeMat.color.setRGB(1.9, 1.8, 1.6).multiplyScalar(lerp(1, 0.035, d));
+    signs.forEach((m) => { m.emissiveIntensity = lerp(0.42, 0.52, d); });
+    glow.intensity = 9 * d; street.intensity = 2.4 * d;
+  };
+
+  turn.addEventListener('click', flip);
+  shelve.addEventListener('click', () => close());
   addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  addEventListener('scroll', () => { if (held && Math.abs(scrollY - openedAt) > 120) close(false); }, { passive: true });
+  addEventListener('scroll', () => { if ((held || tvMode) && Math.abs(scrollY - openedAt) > 120) close(false); }, { passive: true });
 
   /* ---------- Souris et doigt ---------- */
   const mouse = new THREE.Vector2(), ray = new THREE.Raycaster();
@@ -466,7 +581,7 @@
   const onUi = (e) => e.target.closest && e.target.closest('a, button, .panel, .nav');
   const pick = (e) => {
     ray.setFromCamera(toScreen(e), camera);
-    const hit = ray.intersectObjects([...tapes.map((t) => t.g), tv])[0];
+    const hit = ray.intersectObjects([...tapes.map((t) => t.g), tv, bell, plunger, bellZone, switchBox])[0];
     return hit ? hit.object.userData : {};
   };
   addEventListener('pointermove', (e) => {
@@ -474,21 +589,40 @@
     pointing = true;
     mouse.copy(toScreen(e));
     const ui = onUi(e), u = ui ? {} : pick(e);
-    hover = held ? null : u.tape || null;
-    document.body.style.cursor = !ui && (u.tape || u.tv || held) ? 'pointer' : '';
+    hover = held || tvMode ? null : u.tape || null;
+    document.body.style.cursor = !ui && !tvMode && (u.tape || u.tv || u.bell || u.light || held) ? 'pointer' : '';
   });
   addEventListener('click', (e) => {
     if (onUi(e)) return;
+    if (tvMode) return;
     const u = pick(e);
     if (held) return u.tape === held ? flip() : close();
     if (u.tape) api.open(u.tape.item);
-    else if (u.tv) { channel++; drawTv(performance.now() / 1000); }
+    else if (u.tv) { channel++; Son.jouer('chaine'); drawTv(performance.now() / 1000); }
+    else if (u.bell) { rung = performance.now(); Son.jouer('sonnette'); }
+    else if (u.light) toggleLight();
   });
 
   /* ---------- Animation ---------- */
   const look = new THREE.Vector2(), target = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   const q = new THREE.Quaternion(), yaw = new THREE.Quaternion();
   const start = performance.now();
+  // Face à la télé : d'abord l'écran et le magnétoscope, puis l'écran seul
+  let tvK = 0, zoomK = 0, shown = -1;
+  const here = new THREE.Vector3(), tvPos = new THREE.Vector3(), corner = new THREE.Vector3();
+  const tvPose = () => {
+    const bar = viewer.offsetHeight + 12, f = (cy, w, h) => {
+      const view = Math.max((h * H) / (H - BAR - bar), (w * H) / W);
+      return [cy - (view * (bar - BAR)) / (2 * H), 0.83 + view / 2 / TAN];
+    };
+    const a = f(3.25, 3, 4.3), b = f(4, 2.2, 1.75);
+    return tv.localToWorld(tvPos.set(0, lerp(a[0], b[0], zoomK), lerp(a[1], b[1], zoomK)));
+  };
+  const placeGlass = () => {
+    const at = (x, y) => { tv.localToWorld(corner.set(x, y, 0.83)).project(camera); return [((corner.x + 1) / 2) * W, ((1 - corner.y) / 2) * H]; };
+    const [x0, y0] = at(-1.01, 4.75), [x1, y1] = at(1.01, 3.25);
+    Object.assign(glass.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' });
+  };
   let last = start, tvAt = 0;
   const frame = (now) => {
     const dt = clamp((now - last) / 1000, 0, 0.1), still = calm.matches;
@@ -497,9 +631,14 @@
     let motion = 0;
 
     if (pointing && !still) look.lerp(mouse, ease(4));
+    tvK += ((tvMode ? 1 : 0) - tvK) * ease(3.2);
+    zoomK += ((tvMode && tvMode.stage > 1 ? 1 : 0) - zoomK) * ease(3.2);
+    if (tvMode && tvK > 0.9995) tvK = 1;
+    if (tvMode && zoomK > 0.9995) zoomK = 1;
     camera.position.set(...pose(scrollY));
     camera.position.x += look.x * 0.35; camera.position.y += look.y * 0.15;
     camera.rotation.set(look.y * 0.012, -look.x * 0.025, 0);
+    if (tvK > 0.001) { camera.position.lerp(tvPose(), tvK); camera.quaternion.slerp(tv.quaternion, tvK); }
     camera.updateMatrixWorld();
     const cx = camera.position.x;
     sun.position.set(cx - 3.5, 19, 15); sun.target.position.set(cx, 3.5, 0);
@@ -508,13 +647,46 @@
     const hum = still ? 1 : 1 + Math.sin(now * 0.021) * 0.02 + Math.sin(now * 0.0017) * 0.03; // léger grésillement
     const lit = still ? 9 : (now - start) / 260 - 1;
     tubes.forEach(({ i, o, core }) => { const on = lit > i; o.material.color.set(on ? NEON : '#3c2020').multiplyScalar(on ? 2.1 * hum : 1); core.visible = on; });
-    neon.halo.material.opacity = clamp(lit / 4, 0, 1) * 0.5 * hum;
-    neon.light.intensity = clamp(lit / 4, 0, 1) * 26 * hum;
+    // Les plafonniers : baissés pendant une bande-annonce, éteints la nuit
+    const wanted = Math.max(night, tvMode && tvMode.stage > 1 ? 0.6 : 0);
+    dark += (wanted - dark) * ease(wanted > dark ? 7 : 3.5);
+    if (Math.abs(wanted - dark) < 0.002) dark = wanted;
+    if (dark !== shown) { shown = dark; applyLight(); }
+    if (dark > 0) {
+      glow.position.set(cx, 8.6, 7.5);
+      const px = Math.round(cx / PANE) * PANE; // avance d'une vitre à la fois : le motif ne bouge pas
+      street.position.set(px - 4, 12, STREET_Z); street.target.position.set(px, 5, 0);
+      if (!still && now - rainAt > 80) { rainAt = now; drawRain(now / 1000); }
+    }
+    lamp.intensity += ((held ? 1.5 * dark : 0) - lamp.intensity) * ease(8);
+    plunger.position.y = 3 - 0.045 * Math.max(0, 1 - (now - rung) / 160);
+    if (Son.actif && now - soundAt > 200) {
+      soundAt = now;
+      const near = (px, reach) => Math.max(0, 1 - Math.abs(cx - px) / reach) ** 2, quiet = tvMode && tvMode.stage > 1 ? 0.12 : 1;
+      Son.ambiance({ salle: 0.3 * quiet, tubes: 0.05 * (1 - dark) * quiet, neon: 0.13 * near(NX, 16) * quiet, pluie: 0.32 * night * quiet, tele: 0.1 * near(-2.3, 9) * quiet });
+    }
+    neon.halo.material.opacity = clamp(lit / 4, 0, 1) * lerp(0.5, 0.75, dark) * hum;
+    neon.light.intensity = clamp(lit / 4, 0, 1) * lerp(26, 17, dark) * hum;
 
     if (now - tvAt > 120 && (!still || !tvAt) && cx < 24) { tvAt = now; drawTv(now / 1000); }
 
     spin += ((side ? Math.PI : 0) - spin) * ease(9);
+    if (tvMode) { // la cassette va jusqu'au magnétoscope, puis y entre
+      const { t } = tvMode, since = now - tvMode.at, g = t.g;
+      if (tvMode.stage < 2) {
+        tv.localToWorld(target.set(-0.3, 2.22, tvMode.stage ? -0.25 : 2.3));
+        q.copy(tv.quaternion).multiply(yaw.setFromAxisAngle(here.set(1, 0, 0), -Math.PI / 2 + (tvMode.stage ? 0 : 0.5)));
+        g.position.lerp(target, ease(tvMode.stage ? 5 : 4.5)); g.quaternion.slerp(q, ease(7));
+        g.scale.lerp(here.set(0.84, 0.84, 0.42), ease(5));
+        const left = g.position.distanceTo(target);
+        if (tvMode.stage === 0 && left < 0.12 && tvK > 0.97) { tvMode.stage = 1; tvMode.at = now; Son.jouer('inserer'); }
+        else if (tvMode.stage === 1 && left < 0.25 && (still || since > 900)) { tvMode.stage = 2; tvMode.at = now; g.visible = false; t.away = true; drawTv(now / 1000); }
+      } else if (tvMode.stage === 2 && zoomK > 0.995 && (still || since > 1100)) { tvMode.stage = 3; roll(); }
+      if (tvMode.stage === 3) placeGlass();
+      motion += 1 - zoomK;
+    }
     for (const t of tapes) {
+      if (tvMode && t === tvMode.t) continue;
       if (t === held) {
         const bar = viewer.offsetHeight + 16, free = (H - BAR - bar) / H;
         const d = Math.max((t.h * t.size) / (2 * TAN * free * 0.94), (t.w * t.size) / (2 * TAN * camera.aspect * 0.8));
@@ -534,10 +706,10 @@
       yaw.setFromAxisAngle(Y, -t.out * 0.3);
       q.copy(t.homeQ).multiply(yaw);
       if (t.away) {
-        t.g.position.lerp(target, ease(9)); t.g.quaternion.slerp(q, ease(9));
+        t.g.position.lerp(target, ease(9)); t.g.quaternion.slerp(q, ease(9)); t.g.scale.lerp(here.setScalar(t.size), ease(9));
         const left = t.g.position.distanceTo(target);
         motion += left;
-        if (left < 0.004) t.away = false;
+        if (left < 0.004) { t.away = false; t.g.scale.setScalar(t.size); }
       } else { t.g.position.copy(target); t.g.quaternion.copy(q); motion += Math.abs(t.out - to); }
     }
     const v = veil.material;
@@ -558,7 +730,8 @@
       if (quality > 1 && devicePixelRatio > 1) quality = 1; else { quality = 1; composer = null; }
       resize();
     }
-    root.dataset.mouvement = motion > 0.02 || lit < 5 ? 'oui' : 'non';
+    root.dataset.tele = tvMode ? tvMode.stage : '';
+    root.dataset.mouvement = motion > 0.02 || dark !== wanted || lit < 5 ? 'oui' : 'non';
   };
 
   resize();
