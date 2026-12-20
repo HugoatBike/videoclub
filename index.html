@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hugo, vidéoclub</title>
+<meta name="description" content="Le portfolio de Hugo en vidéoclub des années 90 : ses films rangés par note, ses projets et ses jeux vidéo.">
+<meta name="theme-color" content="#17171a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23ffc61a'/%3E%3Cpath d='M7 6h6v7h6V6h6v20h-6v-7h-6v7H7z' fill='%2317171a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<header class="nav">
+  <a href="#films">Films</a>
+  <a href="#maison">Mes projets</a>
+  <a href="#jeux">Jeux vidéo</a>
+  <a href="https://github.com/HugoatBike">GitHub</a>
+</header>
+
+<main>
+  <section id="accueil">
+    <h1>Hugo</h1>
+    <div class="panel">
+      <p>Bienvenue dans mon vidéoclub. Mes films sont rangés par note, et mes jeux sont au fond.</p>
+      <a class="bouton" href="#films">Entrer</a>
+    </div>
+  </section>
+
+  <section id="films">
+    <ul class="liste" id="liste-films"></ul>
+    <div class="panel">
+      <h2>Les films</h2>
+      <p>Prends une cassette pour lire le dos.</p>
+      <div class="rayons" id="rayons" role="group" aria-label="Aller au rayon"></div>
+    </div>
+  </section>
+
+  <section id="maison">
+    <ul class="liste" id="liste-maison"></ul>
+    <div class="panel">
+      <h2>Mes projets</h2>
+      <p>Deux projets nés de mes passe-temps.</p>
+      <p class="liens"><a href="https://github.com/HugoatBike/letterboxd-stats">Letterboxd Stats</a> <a href="https://github.com/HugoatBike/F1Race">Divebomb Racing</a></p>
+    </div>
+  </section>
+
+  <section id="jeux">
+    <ul class="liste" id="liste-jeux"></ul>
+    <div class="panel">
+      <h2>Les jeux vidéo</h2>
+      <p>Mes jeux les plus joués, classés par temps de jeu.</p>
+      <div class="rayons" id="rayons-jeux" role="group" aria-label="Aller au rayon"></div>
+    </div>
+  </section>
+</main>
+
+<div id="visionneuse" hidden>
+  <button type="button" id="retourner">Retourner</button>
+  <a id="lien" hidden>Voir sur GitHub</a>
+  <button type="button" id="ranger">Remettre en rayon</button>
+</div>
+<p id="annonce" class="invisible" aria-live="polite"></p>
+
+<script src="js/three.js"></script>
+<script src="js/collection.js"></script>
+<script src="js/affiches.js"></script>
+<script src="js/jaquettes.js"></script>
+<script src="js/scene.js"></script>
+</body>
+</html>

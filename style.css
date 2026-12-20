@@ -1,0 +1,126 @@
+@font-face {
+  font-family: "Archivo";
+  src: url("fonts/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+:root {
+  --noir: #17171a;
+  --creme: #fbf4e4;
+  --jaune: #ffc61a;
+  --rouge: #c4281c;
+  --marge: clamp(12px, 3vw, 40px);
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  font: 500 clamp(1rem, 0.95rem + 0.25vw, 1.15rem)/1.4 "Archivo", system-ui, sans-serif;
+  background: #0f2e2b;
+  color: var(--noir);
+}
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--jaune); outline-offset: 3px; }
+
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+/* Barre du haut */
+.nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  gap: clamp(16px, 3vw, 40px);
+  height: 52px;
+  padding: 0 var(--marge);
+  background: var(--noir);
+  color: var(--creme);
+}
+.nav a { display: flex; align-items: center; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.nav a:hover { color: var(--jaune); }
+.nav a:last-child { margin-left: auto; }
+
+/* Sections : elles défilent devant la scène, seul leur panneau est visible */
+section { position: relative; height: 100vh; height: 100svh; }
+.gl section { display: flex; flex-direction: column; justify-content: flex-end; }
+.panel {
+  position: sticky;
+  bottom: 14px;
+  z-index: 1;
+  width: fit-content;
+  max-width: min(660px, 100% - var(--marge) * 2);
+  margin: 0 var(--marge) 14px;
+  padding: 16px 20px 18px;
+  background: var(--creme);
+  border-top: 10px solid var(--jaune);
+}
+h2 { font-size: clamp(1.6rem, 1.3rem + 1.4vw, 2.5rem); font-weight: 900; font-stretch: 112%; line-height: 1; letter-spacing: -0.02em; }
+h2 + p { margin-top: 8px; }
+#accueil .panel p { font-size: 1.2em; font-weight: 600; line-height: 1.3; max-width: 34ch; text-wrap: balance; }
+
+.bouton, #visionneuse > *, .rayons button {
+  border: 0;
+  border-radius: 3px;
+  background: var(--noir);
+  color: var(--creme);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bouton { display: inline-block; margin-top: 12px; padding: 10px 22px; }
+.bouton:hover, .rayons button:hover { background: var(--rouge); }
+.panel :focus-visible { outline-color: var(--rouge); }
+
+.rayons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.rayons button { padding: 7px 11px; font-size: 0.9em; white-space: nowrap; }
+.rayons button[data-ici] { background: var(--jaune); color: var(--noir); }
+.liens { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; font-weight: 700; }
+.liens a { text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.liens a:hover { color: var(--rouge); }
+
+/* Commandes quand une boîte est en main */
+#visionneuse {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px var(--marge) 16px;
+}
+#visionneuse > * { padding: 12px 20px; background: var(--creme); color: var(--noir); }
+#visionneuse > *:hover, #visionneuse #lien { background: var(--jaune); }
+.gl:has(#visionneuse:not([hidden])) .panel { visibility: hidden; }
+
+/* Avec la 3D, le titre et les listes restent là pour le clavier et les lecteurs d'écran */
+.invisible, .gl h1, .gl .liste {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Sans la 3D : une page simple */
+html:not(.gl) section { height: auto; padding: 72px var(--marge) 24px; color: var(--creme); }
+html:not(.gl) h1 { font-size: 22vw; font-weight: 900; line-height: 1; color: #ff4a3d; }
+html:not(.gl) .panel { position: static; margin: 0 0 20px; color: var(--noir); }
+html:not(.gl) .liste { display: flex; flex-direction: column; padding-left: 1.2em; }
+html:not(.gl) .liste button { border: 0; padding: 4px 0; background: none; text-align: left; }
+
+@media (max-width: 600px) {
+  .nav { gap: 16px; font-size: 0.94rem; }
+  .panel { padding: 12px 14px 14px; border-top-width: 8px; }
+  .rayons { gap: 5px; }
+  .rayons button { padding: 7px 9px; font-size: 0.84em; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
