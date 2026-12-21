@@ -1,0 +1,11 @@
+{
+  // Déploiement Cloudflare Workers (« npx wrangler deploy ») : le site en fichiers statiques, /relay par worker.js
+  "name": "videoclub",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/relay"]
+  }
+}
