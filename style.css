@@ -90,6 +90,23 @@ h2 + p { margin-top: 8px; }
 .liens a { text-underline-offset: 4px; text-decoration-thickness: 2px; }
 .liens a:hover { color: var(--rouge); }
 
+/* Letterboxd, sous les rayons des films */
+.import { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 8px; margin-top: 12px; padding-top: 10px; border-top: 2px dashed rgb(23 23 26 / 0.2); font-size: 0.9em; }
+.import button { border: 0; border-radius: 3px; padding: 8px 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.import-pseudo { display: flex; flex-direction: column; gap: 2px; font-weight: 700; font-size: 0.85em; }
+.import-pseudo input { width: 15ch; padding: 7px 9px; border: 2px solid var(--noir); border-radius: 3px; background: #fff; font: 600 1.06rem/1.1 "Archivo", system-ui, sans-serif; }
+#lb-actualiser { background: var(--jaune); }
+#lb-actualiser:hover { background: var(--rouge); color: var(--creme); }
+.import button:disabled { opacity: 0.5; cursor: wait; }
+.import-etat { flex-basis: 100%; font-size: 0.92em; opacity: 0.8; }
+.import-etat.erreur { color: var(--rouge); opacity: 1; font-weight: 700; }
+.import-barre { flex-basis: 100%; height: 5px; background: rgb(23 23 26 / 0.12); border-radius: 3px; overflow: hidden; }
+.import-barre span { display: block; width: 0; height: 100%; background: var(--rouge); transition: width 0.2s; }
+.import-plus { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.import-plus button { padding: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.import-plus button:hover { color: var(--rouge); }
+.import.survol { outline: 3px dashed var(--rouge); outline-offset: 4px; }
+
 /* Lumière et son */
 .reglages { position: fixed; top: 7px; right: calc(var(--marge) + 90px); z-index: 4; display: flex; gap: 6px; }
 .reglages button { height: 38px; padding: 0 13px; font-size: 0.9em; white-space: nowrap; box-shadow: inset 0 0 0 1px rgb(251 244 228 / 0.45); }

@@ -748,5 +748,7 @@
       m.map = texture(420, 630, (g, w, h) => { g.imageSmoothingQuality = 'high'; g.drawImage(f.image, 0, 0, w, h); });
       m.color.set('#ffffff'); m.needsUpdate = true;
     }); resize(); root.dataset.affiches = [...FILMS, ...JEUX].filter((f) => f.image).length; });
+  // Pour letterboxd.js : une affiche arrivée après l'ouverture vient se poser sur sa boîte
+  window.Scene = { repeindre: () => redraws.forEach((t) => t.paint()) };
   renderer.setAnimationLoop(frame);
 })();

@@ -39,6 +39,19 @@
       <h2>Les films</h2>
       <p>Prends une cassette pour lire le dos.</p>
       <div class="rayons" id="rayons" role="group" aria-label="Aller au rayon"></div>
+      <div class="import" id="lb-zone">
+        <label class="import-pseudo"><span>Pseudo Letterboxd</span>
+          <input id="lb-pseudo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ton pseudo">
+        </label>
+        <button type="button" id="lb-actualiser">↻ Actualiser</button>
+        <p class="import-etat" id="lb-etat" aria-live="polite"></p>
+        <div class="import-barre" id="lb-barre" hidden><span></span></div>
+        <p class="import-plus">
+          <input type="file" id="lb-fichier" accept=".zip,.csv,application/zip,text/csv" multiple hidden>
+          <button type="button" id="lb-choisir">Importer l’export (.zip)</button>
+          <button type="button" id="lb-origine" hidden>Catalogue d’origine</button>
+        </p>
+      </div>
     </div>
   </section>
 
@@ -73,11 +86,12 @@
 
 <script src="js/three.js"></script>
 <script src="js/collection.js"></script>
+<script src="js/letterboxd.js"></script>
 <script src="js/affiches.js"></script>
 <script src="js/jaquettes.js"></script>
 <script src="js/matieres.js"></script>
 <script src="js/bandes.js"></script>
 <script src="js/son.js"></script>
-<script src="js/scene.js"></script>
+<!-- scene.js est lancé par letterboxd.js, une fois le rayon à jour -->
 </body>
 </html>
