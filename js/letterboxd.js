@@ -5,6 +5,7 @@
    - « Importer l'export » : le .zip de Letterboxd (Réglages > Data > Export), pour tout l'historique.
      Le flux RSS s'ajoute ensuite par-dessus.
    - Les vraies affiches viennent de Letterboxd et sont gardées dans le navigateur.
+   - Les bandes-annonces aussi : celle que la page du film sur Letterboxd montre (YouTube).
 
    Un navigateur n'a pas le droit de lire Letterboxd depuis un autre site : tout passe par le relais
    /relay (functions/relay.js chez Cloudflare Pages, ou serveur.mjs sur le PC).
@@ -225,14 +226,28 @@ const Letterboxd = (() => {
     };
   })();
   let affiches = {};
+  // La page d'un film sur Letterboxd : son affiche et sa bande-annonce (identifiant YouTube, '' s'il n'y en a pas)
+  const lus = new Map(); // une seule lecture par page et par visite
+  const pageFilm = (f) => {
+    if (!lus.has(f.lien)) lus.set(f.lien, relais(f.lien).then((page) => {
+      const ld = page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+      let affiche = null;
+      try { affiche = JSON.parse(ld[1].replace(/\/\*\s*<!\[CDATA\[\s*\*\//, '').replace(/\/\*\s*\]\]>\s*\*\//, '')).image || null; } catch (e) { /* pas d'affiche */ }
+      const yt = page.match(/youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=)([\w-]{11})/);
+      return { affiche, bande: yt ? yt[1] : '' };
+    }).catch((e) => { lus.delete(f.lien); throw e; }));
+    return lus.get(f.lien).then((p) => {
+      f.bande = p.bande; f.bandeQuand = Date.now();
+      if (p.bande && !BANDES[titreRayon(f)]) BANDES[titreRayon(f)] = p.bande; // le bouton apparaît tout de suite
+      return p;
+    });
+  };
   // Cherche l'affiche d'un film : celle du flux RSS, sinon celle de sa page Letterboxd
   const chercherAffiche = async (f) => {
     let url = f.affiche;
     if (!url) {
       if (!f.lien) return null;
-      const page = await relais(f.lien);
-      const ld = page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
-      try { url = JSON.parse(ld[1].replace(/\/\*\s*<!\[CDATA\[\s*\*\//, '').replace(/\/\*\s*\]\]>\s*\*\//, '')).image; } catch (e) { url = null; }
+      url = (await pageFilm(f)).affiche;
       if (!url) return null;
       f.affiche = url;
     }
@@ -252,6 +267,29 @@ const Letterboxd = (() => {
     const connu = connus.get(f.k);
     return !affiches[f.k] && !(connu && AFFICHES[connu.titre]);
   });
+
+  /* ---------- Les bandes-annonces ---------- */
+  // Le titre d'un film dans le rayon (celui du catalogue s'il y est, en français)
+  const titreRayon = (f) => (connus.get(f.k) || f).titre;
+  const MOIS = 30 * 86400000;
+  // Les films dont on ne connaît pas encore la bande-annonce (ceux sans bande-annonce sur Letterboxd sont revus chaque mois)
+  const sansBande = (fiches) => Object.values(fiches).filter((f) => f.lien && !BANDES[titreRayon(f)]
+    && (f.bande === undefined || (f.bande === '' && Date.now() - (f.bandeQuand || 0) > MOIS)));
+  const poserBandes = (fiches) => Object.values(fiches).forEach((f) => { if (f.bande && !BANDES[titreRayon(f)]) BANDES[titreRayon(f)] = f.bande; });
+  const chercherBandes = async (liste, suivi) => {
+    let fait = 0, i = 0;
+    const ouvrier = async () => {
+      while (i < liste.length) {
+        const f = liste[i++];
+        try { await pageFilm(f); } catch (e) { if (e instanceof SansRelais) throw e; }
+        fait++;
+        if (fait % 10 === 0) sauve();
+        suivi && suivi.avance && suivi.avance(fait, liste.length);
+      }
+    };
+    await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
+  };
+
   const chercherAffiches = async (liste, suivi) => {
     let fait = 0, trouve = 0, i = 0;
     const ouvrier = async () => {
@@ -387,6 +425,7 @@ const Letterboxd = (() => {
     if (actif()) {
       FILMS.splice(0, FILMS.length, ...versRayon(etat.fiches));
       FILMS.forEach((f) => { if (f.lb && affiches[f.lb]) AFFICHES[f.titre] = affiches[f.lb]; });
+      poserBandes(etat.fiches);
     }
   };
   // La scène se construit avec le rayon à jour (et quoi qu'il arrive à l'import)
@@ -396,15 +435,15 @@ const Letterboxd = (() => {
     s.onload = () => complete();
     document.body.append(s);
   };
-  // Après l'ouverture : les affiches qui manquent arrivent sur les boîtes au fur et à mesure
+  // Après l'ouverture : les affiches qui manquent arrivent sur les boîtes au fur et à mesure, puis les bandes-annonces
   const complete = async () => {
     if (!actif() || occupe) return;
     const manque = sansAffiche(etat.fiches);
-    if (!manque.length) return;
+    if (!manque.length && !sansBande(etat.fiches).length) return;
     occupe = true;
     try {
-      dire(`Affiches : 0 / ${manque.length}`);
-      await chercherAffiches(manque, {
+      if (manque.length) dire(`Affiches : 0 / ${manque.length}`);
+      if (manque.length) await chercherAffiches(manque, {
         avance: (f, t) => { dire(`Affiches : ${f} / ${t}`); progres(f, t); },
         une: (fi) => {
           const item = FILMS.find((x) => x.lb === fi.k), img = new Image();
@@ -414,8 +453,15 @@ const Letterboxd = (() => {
         },
       });
       sauve();
+      const bandes = sansBande(etat.fiches);
+      if (bandes.length) {
+        dire(`Bandes-annonces : 0 / ${bandes.length}`);
+        await chercherBandes(bandes, { avance: (f, t) => { dire(`Bandes-annonces : ${f} / ${t}`); progres(f, t); } });
+        sauve();
+      }
       resume();
     } catch (e) {
+      sauve();
       resume();
       if (e instanceof SansRelais) dire(MSG_RELAIS, true);
     } finally { occupe = false; progres(0, 0); }
