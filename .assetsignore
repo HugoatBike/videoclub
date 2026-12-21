@@ -8,3 +8,4 @@ serveur.mjs
 functions
 node_modules
 ancienne-version*
+.wrangler
