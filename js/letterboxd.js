@@ -193,9 +193,11 @@ const Letterboxd = (() => {
 
   /* ---------- Le relais (functions/relay.js en ligne, serveur.mjs sur le PC) ---------- */
   class SansRelais extends Error {}
+  // Sur GitHub Pages (fichiers seulement), on emprunte le relais du site publié sur Cloudflare
+  const RELAIS = location.hostname.endsWith('github.io') ? 'https://videoclub.lbx-test-relais.workers.dev/relay' : 'relay';
   const relais = async (url, type = 'text') => {
     let r;
-    try { r = await fetch('relay?u=' + encodeURIComponent(url)); } catch (e) { throw new SansRelais(); }
+    try { r = await fetch(RELAIS + '?u=' + encodeURIComponent(url)); } catch (e) { throw new SansRelais(); }
     const status = Number(r.headers.get('x-status'));
     if (!status) throw new SansRelais(); // pas de relais ici (site statique, fichier ouvert depuis le disque…)
     if (status === 404) { const e = new Error('Introuvable sur Letterboxd.'); e.introuvable = true; throw e; }

@@ -18,9 +18,14 @@ const ttl = u => /\/rss\/?$/.test(u.pathname) ? 0
   : u.hostname.endsWith('ltrbxd.com') || u.hostname === 'boxd.it' || u.pathname.startsWith('/film/') ? 7 * 86400 : 6 * 3600;
 const allowed = u => u.protocol === 'https:' && HOSTS.test(u.hostname) && !u.username && !u.password && !u.port;
 
+// Le vidéoclub publié sur GitHub Pages n'a pas de relais à lui : il passe par celui-ci, et lui seul en plus du site même.
+const SITES = ['https://hugoatbike.github.io'];
+const friend = request => SITES.includes(request.headers.get('origin'));
+
 // La demande vient-elle de la web app ? Les navigateurs récents le disent (Sec-Fetch-Site) ;
 // les plus anciens (iOS avant 16.4) envoient seulement le Referer, qui doit être une page de ce site.
 function fromApp(request) {
+  if (friend(request)) return true;
   const site = request.headers.get('sec-fetch-site');
   if (site) return site === 'same-origin';
   try { return new URL(request.headers.get('referer') || '').host === new URL(request.url).host; } catch { return false; }
@@ -29,7 +34,8 @@ function fromApp(request) {
 const refuse = (text, status) => new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
 
 // en-têtes envoyés au navigateur : jamais de cache chez lui, rien d'exécutable
-const outHeaders = (type, status, finalUrl, hit) => new Headers({
+const outHeaders = (type, status, finalUrl, hit, origin) => new Headers({
+  ...(origin ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Expose-Headers': 'X-Status, X-Final-Url, X-Cache', 'Vary': 'Origin' } : {}),
   'Content-Type': type || 'application/octet-stream',
   'X-Status': String(status),
   'X-Final-Url': finalUrl,
@@ -41,6 +47,7 @@ const outHeaders = (type, status, finalUrl, hit) => new Headers({
 
 export async function onRequestGet({ request, waitUntil }) {
   if (!fromApp(request)) return refuse('Réservé au vidéoclub.', 403);
+  const origin = friend(request) ? request.headers.get('origin') : null;
   let target;
   try { target = new URL(new URL(request.url).searchParams.get('u') || ''); } catch { return refuse('Adresse invalide.', 400); }
   if (!allowed(target)) return refuse('Adresse refusée.', 400);
@@ -52,7 +59,7 @@ export async function onRequestGet({ request, waitUntil }) {
   if (cache && keep) {
     try {
       const hit = await cache.match(key);
-      if (hit) return new Response(hit.body, { status: 200, headers: outHeaders(hit.headers.get('content-type'), hit.headers.get('x-status') || 200, hit.headers.get('x-final-url') || target.href, true) });
+      if (hit) return new Response(hit.body, { status: 200, headers: outHeaders(hit.headers.get('content-type'), hit.headers.get('x-status') || 200, hit.headers.get('x-final-url') || target.href, true, origin) });
     } catch { /* cache indisponible : on va chez Letterboxd */ }
   }
 
@@ -76,7 +83,7 @@ export async function onRequestGet({ request, waitUntil }) {
     const [mine, kept] = r.body.tee();
     const saved = new Response(kept, { headers: { 'Content-Type': type || 'application/octet-stream', 'X-Status': '200', 'X-Final-Url': url.href, 'Cache-Control': `public, max-age=${store}` } });
     waitUntil(cache.put(key, saved).catch(() => {}));
-    return new Response(mine, { status: 200, headers: outHeaders(type, 200, url.href, false) });
+    return new Response(mine, { status: 200, headers: outHeaders(type, 200, url.href, false, origin) });
   }
-  return new Response(r.body, { status: r.status === 304 ? 200 : r.status, headers: outHeaders(type, r.status, url.href, false) });
+  return new Response(r.body, { status: r.status === 304 ? 200 : r.status, headers: outHeaders(type, r.status, url.href, false, origin) });
 }
